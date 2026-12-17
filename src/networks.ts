@@ -1,4 +1,3 @@
-import type { Address } from "viem";
 import { monadMainnetRpc, monadSolonet, monadTestnetRpc } from "./chains";
 
 /** The three deployment targets; the user picks one in the header. */
@@ -77,16 +76,10 @@ export const NETWORKS: Record<NetworkKey, NetworkPreset> = {
 
 export const NETWORK_LIST = Object.values(NETWORKS);
 
-/** The UI backend (faucet / 7702 relay / keeper enrollment). One server
- * process serves ONE network — override per deployment. */
+/** The UI backend (faucet / vault deploy+derive / keeper enrollment). One
+ * server process serves ONE network — override per deployment. */
 export const BACKEND_URL: string =
   import.meta.env.VITE_BACKEND_URL ?? "http://localhost:8787";
-
-/** Canonical AutoCompound v2 CREATE2 address — identical on every chain
- * (salt keccak256("monad-auto-restake/AutoCompound/v2")). The backend
- * /info endpoint can override it per network. */
-export const AUTO_COMPOUND_FALLBACK: Address =
-  "0xB1B1d393bFfBD07CA84b09DBe4B92B9775d9cF5E";
 
 /** Official Monad testnet faucet (captcha, ~1 claim / 12 h). */
 export const OFFICIAL_FAUCET_URL = "https://faucet.monad.xyz";

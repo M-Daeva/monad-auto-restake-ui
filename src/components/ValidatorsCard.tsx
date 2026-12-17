@@ -11,28 +11,22 @@ import { ErrorMessage } from "./ErrorMessage";
 
 /** Gas buffer kept when computing the MAX amount (~0.05 MON covers all ops). */
 const GAS_BUFFER = parseEther("0.05");
-/** EIP-7702 floor: while delegated, own txs can't draw the balance below this. */
-const DELEGATION_FLOOR = parseEther("10");
 
 /**
  * The active validator set (staking precompile getExecutionValidatorSet) with
  * an inline delegate form per validator. Delegation stakes MON directly with
  * the precompile — the funds never leave the user's wallet custody-wise, but
  * staked MON is locked until undelegate → wait → withdraw.
+ * (For auto-restake, delegate through the vault in VaultCard instead.)
  */
 export function ValidatorsCard({
   preset,
   ready,
-  delegated,
   onTx,
-  onDelegated,
 }: {
   preset: NetworkPreset;
   ready: boolean;
-  /** the EOA carries the AutoCompound delegation → the 10 MON floor applies */
-  delegated: boolean;
   onTx: OnTx;
-  onDelegated: (validatorId: bigint) => void;
 }) {
   const { address } = useAccount();
   const queryClient = useQueryClient();
@@ -48,11 +42,8 @@ export function ValidatorsCard({
 
   const myIds = new Set((myDelegations.data ?? []).map((d) => d.validatorId.toString()));
 
-  /** The most the user can send: full balance minus gas, and while delegated
-   * the 10 MON floor must stay untouched (self-txs revert below it). */
-  const maxDelegable = balance.data
-    ? balance.data.value - GAS_BUFFER - (delegated ? DELEGATION_FLOOR : 0n)
-    : null;
+  /** The most the user can send: full balance minus a gas buffer. */
+  const maxDelegable = balance.data ? balance.data.value - GAS_BUFFER : null;
 
   async function delegate(validatorId: bigint) {
     setAmountError(null);
@@ -63,11 +54,7 @@ export function ValidatorsCard({
       return;
     }
     if (maxDelegable !== null && parsed > maxDelegable) {
-      setAmountError(
-        delegated
-          ? `That would leave less than 10 MON in the wallet — while the EIP-7702 delegation is active, your own transactions below the 10 MON floor are rejected. Max right now: ${formatAmount(maxDelegable)} MON. Drip more MON from the faucet (or revoke the delegation) to stake more.`
-          : `Not enough MON for that amount plus gas — max: ${formatAmount(maxDelegable)} MON.`,
-      );
+      setAmountError(`Not enough MON for that amount plus gas — max: ${formatAmount(maxDelegable)} MON.`);
       return;
     }
     try {
@@ -80,7 +67,6 @@ export function ValidatorsCard({
       });
       onTx(hash, `Delegate to validator #${validatorId}`);
       await publicClient!.waitForTransactionReceipt({ hash });
-      onDelegated(validatorId);
       setAmount("");
       setOpenId(null);
       void queryClient.invalidateQueries();
@@ -164,11 +150,7 @@ export function ValidatorsCard({
                   type="button"
                   className="btn btn-secondary"
                   disabled={maxDelegable <= 0n}
-                  title={
-                    delegated
-                      ? "balance − fees − 10 MON floor (the chain rejects self-txs below the floor while delegated)"
-                      : "balance − fees"
-                  }
+                  title="balance − fees"
                   onClick={() => setAmount(formatAmount(maxDelegable, 18, 6))}
                 >
                   MAX
@@ -188,17 +170,6 @@ export function ValidatorsCard({
               delay window). Undelegating locks the stake for ~2 epochs before it
               can be withdrawn.
             </span>
-            {delegated && (
-              <span className="field-hint">
-                ⚠ While the EIP-7702 delegation is active, the chain rejects your
-                own transactions that would leave less than 10 MON in the wallet.
-                MAX = balance − fees − 10 MON floor — it's the largest amount that
-                will actually land, not a fee.
-                {maxDelegable !== null && maxDelegable <= 0n
-                  ? " Right now nothing is delegable — get more MON from the faucet first."
-                  : " Drip more MON from the faucet to stake bigger amounts (or revoke the delegation)."}
-              </span>
-            )}
           </div>
           {amountError && <div className="error-message">{amountError}</div>}
           <ErrorMessage error={error} />

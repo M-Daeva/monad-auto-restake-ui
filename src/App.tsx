@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "wagmi";
-// ── DIRECT EIP-7702 WIRING — HIDDEN (2026-12-17), keep for restoration ──────
-// import { syncEnrollmentPair, useAutoRestake } from "./autoRestake";
-import { useDelegationState, useMyDelegations } from "./hooks";
+import { useMyDelegations } from "./hooks";
 import { NETWORKS, type NetworkKey } from "./networks";
-// import { AutoRestakeCard } from "./components/AutoRestakeCard"; // hidden (7702)
 import { BalancesCard } from "./components/BalancesCard";
 import { ConnectButton } from "./components/ConnectButton";
 import { DelegationsCard } from "./components/DelegationsCard";
@@ -51,36 +48,6 @@ function App() {
 
   const delegationsQ = useMyDelegations(address, preset.chainId, ready);
   const delegations = delegationsQ.data;
-  const delegationState = useDelegationState(address, preset.chainId, ready);
-
-  // ── DIRECT EIP-7702 WIRING — HIDDEN (2026-12-17), keep for restoration ─────
-  // Restore together with useAutoRestake (commented in src/autoRestake.ts) and
-  // <AutoRestakeCard/> in the aside below, when wallets can sign 7702 auths.
-  // const serverInfo = useServerInfo(ready);
-  // const autoCompound = serverInfo.data?.autoCompound ?? AUTO_COMPOUND_FALLBACK;
-  // const flow = useAutoRestake({
-  //   chainId: preset.chainId,
-  //   autoCompound,
-  //   address,
-  //   delegated: delegationState.delegated,
-  //   myValidatorIds,
-  //   onTx,
-  // });
-  // // keep the keeper's enrollment set in sync with new delegations while
-  // // the auto-restake opt-in is on
-  // const handleDelegated = useCallback(
-  //   (validatorId: bigint) => {
-  //     if (address && delegationState.autoCompoundEnabled) {
-  //       void syncEnrollmentPair("POST", address, validatorId).catch(() => undefined);
-  //     }
-  //   },
-  //   [address, delegationState.autoCompoundEnabled],
-  // );
-  // const enrolledValidatorIds = myValidatorIds.filter((id) => …);
-  // const handleToggleValidator = useCallback(
-  //   (id: bigint, excluded: boolean) => flow.setValidatorExcluded(id, excluded),
-  //   [flow],
-  // );
 
   return (
     <div className="mx-auto max-w-[1180px] px-5 pt-6 pb-10">
@@ -114,9 +81,6 @@ function App() {
         <aside className="flex flex-col gap-4">
           <FaucetCard preset={preset} ready={ready} onTx={onTx} />
           <VaultCard preset={preset} ready={ready} onTx={onTx} />
-          {/* <AutoRestakeCard …/> — HIDDEN (2026-12-17): the direct EIP-7702
-              flow. Restore with the HIDDEN wiring above when wallets can sign
-              7702 authorizations. */}
           <BalancesCard preset={preset} ready={ready} delegations={delegations} />
         </aside>
 
@@ -130,35 +94,21 @@ function App() {
                 rewards on your behalf — your wallet keeps full custody.
               </p>
               <p className="text-xs text-dim">
-                Works with Rabby, MetaMask and other injected wallets — vault
-                mode needs no special wallet support at all.
+                Works with Rabby, MetaMask and other injected wallets — every
+                step is a plain transaction, no special wallet support needed.
               </p>
             </div>
           )}
           {isConnected && (
             <>
-              <DelegationsCard
-                preset={preset}
-                ready={ready}
-                delegated={delegationState.delegated}
-                autoCompoundEnabled={delegationState.autoCompoundEnabled}
-                validatorExcluded={undefined /* HIDDEN with the 7702 flow */}
-                onToggleValidator={() => Promise.resolve() /* HIDDEN with the 7702 flow */}
-                onTx={onTx}
-              />
+              <DelegationsCard preset={preset} ready={ready} onTx={onTx} />
               <WithdrawalsCard
                 preset={preset}
                 ready={ready}
                 delegations={delegations}
                 onTx={onTx}
               />
-              <ValidatorsCard
-                preset={preset}
-                ready={ready}
-                delegated={delegationState.delegated}
-                onTx={onTx}
-                onDelegated={() => undefined /* was handleDelegated — HIDDEN with the 7702 flow */}
-              />
+              <ValidatorsCard preset={preset} ready={ready} onTx={onTx} />
             </>
           )}
           <TxHistory txs={txs} chainId={preset.chainId} onClear={() => setTxs([])} />

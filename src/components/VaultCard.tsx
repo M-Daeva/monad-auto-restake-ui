@@ -9,7 +9,7 @@ import {
   useVaultState,
   useWithdrawalRequests,
 } from "../hooks";
-import { useVaultRestake, type VaultAction } from "../autoRestake";
+import { useVaultRestake, type VaultAction } from "../vaultFlow";
 import { formatAmount, formatDuration, formatEta, parseAmount, shortAddress } from "../format";
 import type { NetworkPreset } from "../networks";
 import type { OnTx } from "../types";
@@ -19,11 +19,9 @@ import { ErrorMessage } from "./ErrorMessage";
 const GAS_BUFFER = parseEther("0.05");
 
 /**
- * Vault mode — the spec §7 fallback, and the PRIMARY auto-restake path for
- * extension wallets: a per-user vault contract IS the staking delegator, the
- * keeper calls compoundFor() on the vault, and every user step is a plain
- * transaction. No EIP-7702, no private keys, no special wallet support —
- * Rabby and MetaMask work as-is.
+ * VaultCard — the auto-restake path (spec §3): a per-user vault contract IS
+ * the staking delegator, the keeper calls compoundFor() on the vault, and
+ * every user step is a plain transaction — Rabby and MetaMask work as-is.
  *
  * Flow: deploy (backend pays gas) → delegate MON through the vault (one
  * wallet tx) → enable auto-restake → keeper compounds the vault's rewards.
@@ -267,6 +265,17 @@ export function VaultCard({
                       disabled={flow.busy}
                       onChange={(e) => setAmount(e.target.value)}
                     />
+                    {maxDelegable !== null && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={maxDelegable <= 0n}
+                        title="balance − fees"
+                        onClick={() => setAmount(formatAmount(maxDelegable, 18, 6))}
+                      >
+                        MAX
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-secondary"
@@ -364,24 +373,53 @@ export function VaultCard({
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((d) => (
-                        <tr key={d.validatorId.toString()}>
-                          <td>
-                            <span className="font-mono">#{d.validatorId.toString()}</span>
-                          </td>
-                          <td className="text-right font-mono">{formatAmount(d.stake)} MON</td>
-                          <td className="flex justify-end">
-                            <button
-                              type="button"
-                              className="btn btn-ghost px-2.5 py-1 text-xs"
-                              disabled={flow.busy || d.stake === 0n}
-                              onClick={() => void undelegateFull(d.validatorId, d.stake)}
-                            >
-                              {flow.action === "undelegate" ? actionLabel.undelegate : "Undelegate all"}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {rows.map((d) => {
+                        // The validator's total stake (Validators card) includes
+                        // pending deltas — the compound lands there immediately.
+                        // Show the vault's full position the same way, with the
+                        // active/pending breakdown and the activation epoch.
+                        const pending = d.deltaStake + d.nextDeltaStake;
+                        const epochs = [d.deltaEpoch, d.nextDeltaEpoch].filter((e) => e > 0n);
+                        const target =
+                          epochs.length > 0
+                            ? epochs.reduce((m, e) => (e < m ? e : m))
+                            : clock.epoch === undefined
+                              ? null
+                              : clock.epoch + 1n;
+                        const remaining =
+                          target === null || clock.epoch === undefined
+                            ? 1n
+                            : target > clock.epoch
+                              ? target - clock.epoch
+                              : 1n;
+                        const etaMs = Date.now() + Number(remaining) * clock.epochSeconds * 1000;
+                        return (
+                          <tr key={d.validatorId.toString()}>
+                            <td>
+                              <span className="font-mono">#{d.validatorId.toString()}</span>
+                            </td>
+                            <td className="text-right font-mono">
+                              {formatAmount(d.stake + pending)} MON
+                              {pending > 0n && (
+                                <div className="text-[0.7rem] text-dim">
+                                  {formatAmount(d.stake)} active + {formatAmount(pending)} pending
+                                  {target !== null && ` · activates epoch #${target} (${formatEta(etaMs)})`}
+                                </div>
+                              )}
+                            </td>
+                            <td className="flex justify-end">
+                              <button
+                                type="button"
+                                className="btn btn-ghost px-2.5 py-1 text-xs"
+                                disabled={flow.busy || d.stake === 0n}
+                                onClick={() => void undelegateFull(d.validatorId, d.stake)}
+                              >
+                                {flow.action === "undelegate" ? actionLabel.undelegate : "Undelegate all"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -468,7 +506,7 @@ export function VaultCard({
       <ErrorMessage error={flow.error} />
       <p className="mt-2.5 text-xs text-dim">
         Non-custodial: only your wallet can unstake or withdraw — the keeper can
-        merely compound your rewards into your stake. No EIP-7702 needed.
+        merely compound your rewards into your stake.
       </p>
     </div>
   );

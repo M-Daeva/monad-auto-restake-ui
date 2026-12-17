@@ -15,27 +15,17 @@ import type { OnTx } from "../types";
 import { ErrorMessage } from "./ErrorMessage";
 
 /**
- * The user's own delegations: per-validator active/pending stake, unclaimed
- * rewards, manual claim + compound, undelegate (with auto-picked withdrawal
- * id), and a per-validator auto-restake exclusion toggle (only when the EOA
- * carries the AutoCompound delegation).
+ * The user's own EOA delegations: per-validator active/pending stake,
+ * unclaimed rewards, manual claim + compound, undelegate (with auto-picked
+ * withdrawal id). Auto-restake for the vault is managed in VaultCard.
  */
 export function DelegationsCard({
   preset,
   ready,
-  delegated,
-  autoCompoundEnabled,
-  validatorExcluded,
-  onToggleValidator,
   onTx,
 }: {
   preset: NetworkPreset;
   ready: boolean;
-  delegated: boolean;
-  autoCompoundEnabled: boolean;
-  /** id → excluded flag (read through the delegation) */
-  validatorExcluded: Record<string, boolean> | undefined;
-  onToggleValidator: (id: bigint, excluded: boolean) => Promise<void>;
   onTx: OnTx;
 }) {
   const { address } = useAccount();
@@ -49,7 +39,6 @@ export function DelegationsCard({
   const [openUndelegateId, setOpenUndelegateId] = useState<bigint | null>(null);
   const [amount, setAmount] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [toggleBusyId, setToggleBusyId] = useState<bigint | null>(null);
 
   const rows = delegations.data ?? [];
 
@@ -141,13 +130,11 @@ export function DelegationsCard({
               <th>Validator</th>
               <th className="text-right">Active stake</th>
               <th className="text-right">Unclaimed</th>
-              <th className="text-right">Auto-restake</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {rows.map((d) => {
-              const excluded = validatorExcluded?.[d.validatorId.toString()] ?? false;
               return (
                 <tr key={d.validatorId.toString()}>
                   <td>
@@ -164,26 +151,6 @@ export function DelegationsCard({
                   </td>
                   <td className="text-right font-mono">{formatAmount(d.stake)} MON</td>
                   <td className="text-right font-mono">{formatAmount(d.unclaimedRewards)} MON</td>
-                  <td className="text-right">
-                    {delegated && autoCompoundEnabled ? (
-                      <button
-                        type="button"
-                        className={`toggle ${excluded ? "off" : "on"}`}
-                        disabled={!ready || isPending || toggleBusyId === d.validatorId}
-                        onClick={() => {
-                          setToggleBusyId(d.validatorId);
-                          void onToggleValidator(d.validatorId, !excluded).finally(() =>
-                            setToggleBusyId(null),
-                          );
-                        }}
-                        title={excluded ? "Excluded — click to include" : "Included — click to exclude"}
-                      >
-                        {excluded ? "excluded" : "included"}
-                      </button>
-                    ) : (
-                      <span className="text-xs text-dim">off</span>
-                    )}
-                  </td>
                   <td className="flex flex-wrap justify-end gap-1.5">
                     <button
                       type="button"

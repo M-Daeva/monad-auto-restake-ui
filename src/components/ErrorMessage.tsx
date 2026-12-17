@@ -8,8 +8,7 @@ export function ErrorMessage({ error }: { error: Error | null | undefined }) {
   if (raw.includes("UserRejected") || raw.includes("rejected the request") || raw.includes("4001")) {
     message = "Transaction cancelled — the signature was rejected in your wallet.";
   } else if (lower.includes("insufficient funds") || lower.includes("insufficient balance")) {
-    message =
-      "Not enough MON for this transaction. While EIP-7702 delegation is active, your own transactions cannot draw your balance below the 10 MON floor — revoke the delegation to drain the wallet.";
+    message = "Not enough MON for this transaction plus gas.";
   } else if (lower.includes("nonce too low") || lower.includes("nonce has already been used")) {
     message = "Transaction nonce mismatch — please try again.";
   } else if (lower.includes("rate limit") || lower.includes("429")) {

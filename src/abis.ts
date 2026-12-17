@@ -142,76 +142,9 @@ export const monadStakingAbi = [
   },
 ] as const;
 
-/** AutoCompound v2 (EIP-7702 delegation target) — canonical CREATE2 address
- * 0xB1B1d393bFfBD07CA84b09DBe4B92B9775d9cF5E on every chain. */
-export const autoCompoundAbi = [
-  {
-    type: "function",
-    name: "autoCompoundEnabled",
-    inputs: [],
-    outputs: [{ name: "", type: "bool" }],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "restakeIntervalSeconds",
-    inputs: [],
-    outputs: [{ name: "", type: "uint64" }],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "validatorExcluded",
-    inputs: [{ name: "validatorId", type: "uint64" }],
-    outputs: [{ name: "excluded", type: "bool" }],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "setAutoCompoundEnabled",
-    inputs: [{ name: "enabled", type: "bool" }],
-    outputs: [],
-    stateMutability: "nonpayable",
-  },
-  {
-    type: "function",
-    name: "setRestakeInterval",
-    inputs: [{ name: "intervalSeconds", type: "uint64" }],
-    outputs: [],
-    stateMutability: "nonpayable",
-  },
-  {
-    type: "function",
-    name: "setValidatorExcluded",
-    inputs: [
-      { name: "validatorId", type: "uint64" },
-      { name: "excluded", type: "bool" },
-    ],
-    outputs: [],
-    stateMutability: "nonpayable",
-  },
-  {
-    type: "function",
-    name: "configure",
-    inputs: [
-      { name: "enabled", type: "bool" },
-      { name: "intervalSeconds", type: "uint64" },
-    ],
-    outputs: [],
-    stateMutability: "nonpayable",
-  },
-  {
-    type: "function",
-    name: "compoundFor",
-    inputs: [{ name: "validatorId", type: "uint64" }],
-    outputs: [{ name: "success", type: "bool" }],
-    stateMutability: "nonpayable",
-  },
-] as const;
-
 /**
- * AutoCompoundVault — the spec §7 per-user vault fallback. The vault is the
- * DELEGATOR itself (no EIP-7702): owner-only staking/config, permissionless
+ * AutoCompoundVault — the per-user vault (spec §3). The vault is the
+ * DELEGATOR itself: owner-only staking/config, permissionless
  * compoundFor for the keeper. Mirrors the generated
  * scripts/common/schema/abi/auto-compound-vault.ts (contracts repo).
  */

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { usePublicClient, useReadContract } from "wagmi";
 import type { Address } from "viem";
-import { autoCompoundAbi, autoCompoundVaultAbi, monadStakingAbi, STAKING_PRECOMPILE } from "./abis";
+import { autoCompoundVaultAbi, monadStakingAbi, STAKING_PRECOMPILE } from "./abis";
 import { BACKEND_URL, type NetworkPreset } from "./networks";
 
 /**
@@ -22,18 +22,16 @@ async function safeRead<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
-// ── backend /info (faucet policy, keeper, AutoCompound address) ──────────────
+// ── backend /info (faucet policy, keeper, epoch, enrollment) ─────────────────
 
 export interface ServerInfo {
   network: string;
   chainId: number;
   block: string;
   epoch: { epoch: string; inDelay: boolean; length: number; delay: number } | null;
-  autoCompound: Address;
-  autoCompoundDeployed: boolean;
   faucet: { enabled: boolean; amountMon: number; cooldownSec: number };
   keeper: Address;
-  enrollment: { delegator: Address; vault?: Address; validatorId: number }[];
+  enrollment: { delegator: Address; vault: Address; validatorId: number }[];
 }
 
 export function useServerInfo(enabled: boolean) {
@@ -367,45 +365,7 @@ export function useWithdrawalRequests(
   });
 }
 
-// ── per-validator exclusion flags (read through the delegated code) ──────────
-
-export function useValidatorExcluded(
-  address: Address | undefined,
-  validatorIds: bigint[] | undefined,
-  chainId: number | undefined,
-  delegated: boolean,
-) {
-  const publicClient = usePublicClient({ chainId });
-  return useQuery({
-    queryKey: ["validator-excluded", address, chainId, validatorIds?.map((id) => id.toString()).join(",")],
-    queryFn: async () => {
-      const ids = validatorIds ?? [];
-      if (ids.length === 0) return {} as Record<string, boolean>;
-      const results = await Promise.all(
-        ids.map((id) =>
-          safeRead(() =>
-            publicClient!.readContract({
-              address: address!,
-              abi: autoCompoundAbi,
-              functionName: "validatorExcluded",
-              args: [id],
-            }),
-          ),
-        ),
-      );
-      const out: Record<string, boolean> = {};
-      results.forEach((r, i) => {
-        if (r === null) return;
-        out[ids[i].toString()] = r as boolean;
-      });
-      return out;
-    },
-    enabled: delegated && !!address && !!publicClient && (validatorIds?.length ?? 0) > 0,
-    refetchInterval: 15_000,
-  });
-}
-
-// ── vault state (spec §7 fallback — the primary path for extension wallets) ──
+// ── vault state (spec §3) ────────────────────────────────────────────────────
 
 export interface VaultState {
   /** the owner's canonical vault address (derived by the backend) */
@@ -474,45 +434,4 @@ export function useVaultState(
     enabled: enabled && !!address && !!publicClient,
     refetchInterval: 15_000,
   });
-}
-
-// ── EIP-7702 delegation state (read through the delegated EOA code) ──────────
-
-export function useDelegationState(
-  address: Address | undefined,
-  chainId: number | undefined,
-  enabled: boolean,
-) {
-  const publicClient = usePublicClient({ chainId });
-  const codeQ = useQuery({
-    queryKey: ["code", address, chainId],
-    queryFn: async () => (await publicClient!.getCode({ address: address! })) ?? "0x",
-    enabled: enabled && !!address && !!publicClient,
-    refetchInterval: 10_000,
-  });
-  const delegated = (codeQ.data ?? "0x") !== "0x";
-
-  const enabledQ = useReadContract({
-    address: delegated ? address : undefined,
-    abi: autoCompoundAbi,
-    functionName: "autoCompoundEnabled",
-    chainId,
-    query: { enabled: delegated },
-  });
-  const intervalQ = useReadContract({
-    address: delegated ? address : undefined,
-    abi: autoCompoundAbi,
-    functionName: "restakeIntervalSeconds",
-    chainId,
-    query: { enabled: delegated },
-  });
-
-  return {
-    delegated,
-    autoCompoundEnabled: delegated ? (enabledQ.data as boolean | undefined) ?? false : false,
-    restakeIntervalSeconds: delegated
-      ? ((intervalQ.data as bigint | undefined) ?? 0n)
-      : 0n,
-    isLoading: codeQ.isLoading,
-  };
 }

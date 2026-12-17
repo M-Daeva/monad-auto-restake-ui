@@ -2,7 +2,8 @@
 
 Frontend for the Monad Auto-Restake protocol (see `~/dev/monad-auto-restake`):
 delegate / undelegate / withdraw / claim / compound against the native staking
-precompile, plus opt-in to non-custodial auto-restake via EIP-7702.
+precompile, plus non-custodial auto-restake via per-user vault contracts
+(every step is a plain wallet transaction — any wallet works).
 
 Stack: Vite 8 + React 19 + wagmi 3 + viem 2.58 + TanStack Query v5 +
 Tailwind CSS v4 (`@tailwindcss/vite`). Layout/styling originally styled after
@@ -25,7 +26,7 @@ The app talks to:
     browsers reject it). Override: `VITE_MONAD_LOCALNET_RPC`.
   - testnet `https://testnet-rpc.monad.xyz` (override `VITE_MONAD_TESTNET_RPC`)
   - mainnet `https://rpc.monad.xyz` (override `VITE_MONAD_RPC`)
-- **the UI backend** (faucet, 7702 relay, keeper enrollment) at
+- **the UI backend** (faucet, vault deploy/derive, keeper enrollment) at
   `http://localhost:8787` (override `VITE_BACKEND_URL`). See
   `scripts/backend/server.ts` in the contracts repo.
 
@@ -39,46 +40,27 @@ The app talks to:
 - Validators (active set): paginated `getExecutionValidatorSet` +
   per-validator commission/stake, inline delegate form.
 - My delegations: active/pending per validator, manual **Claim rewards** and
-  **Compound now**, **Undelegate** (auto-picks a free withdrawal id), and a
-  per-validator auto-restake include/exclude toggle.
+  **Compound now**, **Undelegate** (auto-picks a free withdrawal id).
 - Unbonding: outstanding withdrawal requests with a live countdown
   (`withdrawEpoch + 1 ≤ currentEpoch` → withdrawable, per the staking contract
   source — undelegate → wait ~2 epochs → withdraw), one-click withdraw.
-- Auto-restake: enable/pause/resume, restake period per cluster
-  (localnet 1m/5m/20m/1h · testnet 1h/6h/24h · mainnet 1w/2w/1mo), full
-  revocation, 10 MON floor warning, keeper status from the backend.
+- Auto-restake (VaultCard): deploy the per-user vault (backend pays gas) →
+  delegate through it → enable with a restake period per cluster
+  (localnet 1m/5m/20m/1h · testnet 1h/6h/24h · mainnet 1w/2w/1mo) → keeper
+  status from the backend; pause/resume, undelegate/withdraw/pull.
 - Faucet: localnet drips from the backend; testnet links to the official
   faucet (faucet.monad.xyz).
 - Tx history with explorer links.
 
-## EIP-7702 wallet support (important)
+## How the vault flow works
 
-As of 2026, **no browser extension wallet can produce an EIP-7702
-authorization**: Rabby blocks `eth_sign` and refuses type-4 sends
-("EIP-7702 is not supported yet" — RabbyHub/Rabby #3102), MetaMask rejects
-external type-4 and has no `eth_sign`; only embedded wallets
-(Privy/Dynamic) implement `wallet_signAuthorization`. The enable flow tries
-three wallet paths in order — native `signAuthorization` + relay, `eth_sign`
-over the authorization preimage + relay, wallet-submitted type-4 — and
-reports each failure.
-
-**For the localnet/testnet demo the UI offers developer mode**: paste your
-dev account's private key, and the page signs the authorization locally
-(viem) — the key must match the connected wallet address, never leaves the
-page, and is not stored. The backend relays the authorization (third-party
-submission, plain current nonce — D8) and pays the gas; the remaining
-`configure()` step goes through your wallet as a normal transaction, which
-Rabby/MetaMask handle fine. Use this ONLY with dev accounts that hold no real
-funds.
-
-The product-grade answer for extension wallets is the spec §7 vault fallback
-(a per-user vault contract that holds the delegation — any wallet can use it;
-deferred).
-
-The 10 MON floor applies while delegated: your own txs can't draw the
-balance below 10 MON; revocation lifts it (and after revocation the solonet
-txpool needs ~4 blocks before the floor check clears — the txpool validates
-balances 3 blocks back).
+The staking precompile resolves delegators by `msg.sender`, so a third party
+can't compound for someone else directly. Each user gets a dedicated vault
+contract (`AutoCompoundVault`, deterministic CREATE2 per owner) that IS the
+delegator: the user stakes through the vault with plain transactions, and a
+permissionless keeper calls the vault's `compoundFor()`. Only the owner can
+unstake or withdraw; the keeper can merely compound. No private keys, no
+special wallet support — any injected wallet works.
 
 ## Deploy on a VPS (live localnet demo)
 
@@ -106,7 +88,7 @@ the localnet network added: connect the wallet, pick "Localnet", and the app's
 | `VITE_MONAD_LOCALNET_RPC` | `http://127.0.0.1:48082/rpc/` | solonet RPC with CORS |
 | `VITE_MONAD_TESTNET_RPC` | `https://testnet-rpc.monad.xyz` | testnet RPC |
 | `VITE_MONAD_RPC` | `https://rpc.monad.xyz` | mainnet RPC |
-| `VITE_BACKEND_URL` | `http://localhost:8787` | UI backend (faucet/relay/enrollment) |
+| `VITE_BACKEND_URL` | `http://localhost:8787` | UI backend (faucet/vault/enrollment) |
 
 ## Known limitations
 

@@ -15,17 +15,9 @@ import {
  * - wagmi's default EIP-6963 multi-injected-provider discovery surfaces every
  *   other wallet (Rabby, Phantom, OKX, …) with zero configuration.
  *
- * NOTE on EIP-7702 (2026 state): browser extension wallets can't produce
- * 7702 authorizations at all — Rabby blocks eth_sign AND refuses type-4
- * sends ("EIP-7702 is not supported yet"), MetaMask rejects external type-4
- * and has no eth_sign; only embedded wallets (Privy/Dynamic) implement
- * wallet_signAuthorization. The enable flow tries (1) wallet-signed auth +
- * relay, (2) eth_sign over the authorization preimage + relay, (3) a
- * wallet-submitted type-4 tx — and for the localnet/testnet DEMO offers
- * developer mode: paste the dev account's key, sign the authorization
- * locally, relay it, and let the wallet sign only the plain configure()
- * self-tx. The product-grade path for extension wallets is the spec §7
- * vault fallback (deferred).
+ * Every user action in this app is a plain transaction (the per-user vault is
+ * the staking delegator), so any injected wallet works — no special signing
+ * support needed.
  */
 export const wagmiConfig = createConfig({
   chains: [monadSolonet, monadTestnetRpc, monadMainnetRpc],
