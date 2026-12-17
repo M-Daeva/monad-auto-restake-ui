@@ -7,14 +7,20 @@ import type { AutoRestakeAction } from "../autoRestake";
 import { ErrorMessage } from "./ErrorMessage";
 
 /**
- * The auto-restake control center: EIP-7702 delegation status, the global
- * opt-in flag, the restake interval (per-cluster options), pause/resume,
- * period changes, and full revocation.
+ * ⚠ HIDDEN (2026-12-17) — NOT rendered. The direct EIP-7702 flow is
+ * commented out in src/autoRestake.ts (useAutoRestake) and its usage in
+ * App.tsx. This file is KEPT for restoration when wallets ship 7702
+ * authorization signing.
  *
- * Enable flow (spec §7): sign + submit the 7702 authorization (wallet-signed
+ * Direct EIP-7702 auto-restake (advanced): attaches AutoCompound code to the
+ * user's EOA. Enable flow: sign + submit the 7702 authorization (wallet-signed
  * + relay, or wallet-submitted type-4), then one self-tx `configure(true,
  * period)` — the self-tx works because delegated-code config requires
  * msg.sender == the EOA itself — then the keeper enrollment is updated.
+ *
+ * As of 2026 no mainstream extension wallet can sign 7702 authorizations —
+ * only embedded wallets (Privy/Dynamic). For Rabby/MetaMask use the VAULT card
+ * (spec §7), which needs no special wallet support at all.
  */
 export function AutoRestakeCard({
   preset,
@@ -36,19 +42,16 @@ export function AutoRestakeCard({
     error: Error | null;
     clearError: () => void;
     enable: (periodSeconds: number) => Promise<void>;
-    enableWithKey: (periodSeconds: number, privateKey: `0x${string}`) => Promise<void>;
     pause: () => Promise<void>;
     resume: () => Promise<void>;
     setPeriod: (seconds: number) => Promise<void>;
     revoke: () => Promise<void>;
-    revokeWithKey: (privateKey: `0x${string}`) => Promise<void>;
   };
   enrolledValidatorIds: bigint[];
 }) {
   const { address } = useAccount();
   const serverInfo = useServerInfo(ready);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
-  const [devKey, setDevKey] = useState("");
 
   const knownPeriods = preset.restakePeriods;
   const currentPeriod = knownPeriods.find(
@@ -82,7 +85,13 @@ export function AutoRestakeCard({
 
   return (
     <div className="card">
-      <h2 className="mb-3 text-xs tracking-[0.12em] text-dim uppercase">Auto-restake</h2>
+      <h2 className="mb-1 text-xs tracking-[0.12em] text-dim uppercase">
+        Auto-restake · Direct (EIP-7702)
+      </h2>
+      <p className="mb-3 text-xs text-dim">
+        Advanced — needs a wallet with 7702 signing (embedded wallets). For
+        Rabby/MetaMask use the Vault card instead.
+      </p>
 
       <dl className="mb-3.5 mt-0">
         <div className={statusRow}>
@@ -212,56 +221,6 @@ export function AutoRestakeCard({
         )}
       </div>
 
-      <details className="mt-3 rounded-lg border border-dashed border-border bg-bg-soft p-2.5">
-        <summary className="cursor-pointer text-xs text-dim select-none">
-          Developer mode — sign with a pasted private key (localnet/testnet demo only)
-        </summary>
-        <div className="mt-2.5">
-          <div className="mb-3.5">
-            <label htmlFor="dev-key" className="mb-1.5 block text-sm text-dim">
-              Dev account private key (must match the connected wallet)
-            </label>
-            <input
-              id="dev-key"
-              type="password"
-              autoComplete="off"
-              placeholder="0x…"
-              className="field-input font-mono"
-              value={devKey}
-              onChange={(e) => setDevKey(e.target.value)}
-            />
-          </div>
-          <div className="mt-3 flex gap-2 [&>.btn]:flex-1">
-            {!delegated && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={!ready || flow.busy || !devKey.trim().startsWith("0x")}
-                onClick={() => void flow.enableWithKey(pendingPeriod, devKey.trim() as `0x${string}`)}
-              >
-                {flow.action === "enable" ? actionLabel.enable : "Enable with local signing"}
-              </button>
-            )}
-            {delegated && (
-              <button
-                type="button"
-                className="btn btn-warn"
-                disabled={!ready || flow.busy || !devKey.trim().startsWith("0x")}
-                onClick={() => void flow.revokeWithKey(devKey.trim() as `0x${string}`)}
-              >
-                {flow.action === "revoke" ? actionLabel.revoke : "Revoke with local signing"}
-              </button>
-            )}
-          </div>
-          <p className="mt-2.5 text-xs text-dim">
-            ⚠ The key is used only to sign the authorization in your browser and
-            is never sent anywhere or stored. Use this ONLY with dev accounts
-            that hold no real funds (solonet accounts, testnet dev accounts).
-            Never paste a mainnet key.
-          </p>
-        </div>
-      </details>
-
       {delegated && (
         <div className="mt-3 border-t border-dashed border-border pt-3">
           {!confirmRevoke ? (
@@ -316,12 +275,10 @@ export function AutoRestakeCard({
       {!delegated && ready && (
         <p className="mt-2.5 text-xs text-dim">
           Browser extension wallets (Rabby, MetaMask) can't sign EIP-7702
-          authorizations as of 2026 — use the <strong>developer mode</strong>{" "}
-          below for the localnet/testnet demo: paste your dev account's private
-          key, the page signs the authorization locally (the key must match the
-          connected wallet and never leaves the page), the backend pays the
-          submission gas, and the remaining confirmation goes through your
-          wallet as a normal transaction.
+          authorizations as of 2026 — only embedded wallets (Privy/Dynamic)
+          implement <code className="font-mono">wallet_signAuthorization</code>.
+          For extension wallets, use the <strong>Vault</strong> card above: the
+          same auto-restake, plain transactions only.
         </p>
       )}
       {autoCompoundEnabled && enrolledValidatorIds.length === 0 && ready && (

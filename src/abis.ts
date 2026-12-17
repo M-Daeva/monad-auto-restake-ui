@@ -1,6 +1,6 @@
 // Hand-written ABIs, mirrored from the contracts repo
-// (scripts/common/schema/monad-staking.ts + generated auto-compound.ts,
-// AutoCompound v2). Keep in sync when the contracts repo changes.
+// (scripts/common/schema/monad-staking.ts + generated auto-compound.ts /
+// auto-compound-vault.ts). Keep in sync when the contracts repo changes.
 
 import type { Address } from "viem";
 
@@ -187,6 +187,139 @@ export const autoCompoundAbi = [
       { name: "validatorId", type: "uint64" },
       { name: "excluded", type: "bool" },
     ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "configure",
+    inputs: [
+      { name: "enabled", type: "bool" },
+      { name: "intervalSeconds", type: "uint64" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "compoundFor",
+    inputs: [{ name: "validatorId", type: "uint64" }],
+    outputs: [{ name: "success", type: "bool" }],
+    stateMutability: "nonpayable",
+  },
+] as const;
+
+/**
+ * AutoCompoundVault — the spec §7 per-user vault fallback. The vault is the
+ * DELEGATOR itself (no EIP-7702): owner-only staking/config, permissionless
+ * compoundFor for the keeper. Mirrors the generated
+ * scripts/common/schema/abi/auto-compound-vault.ts (contracts repo).
+ */
+export const autoCompoundVaultAbi = [
+  {
+    type: "constructor",
+    inputs: [{ name: "owner_", type: "address" }],
+    stateMutability: "payable",
+  },
+  { type: "receive", stateMutability: "payable" },
+  {
+    type: "function",
+    name: "owner",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "deposit",
+    inputs: [],
+    outputs: [],
+    stateMutability: "payable",
+  },
+  {
+    type: "function",
+    name: "withdrawTo",
+    inputs: [{ name: "amount", type: "uint256" }],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "delegate",
+    inputs: [{ name: "validatorId", type: "uint64" }],
+    outputs: [{ name: "success", type: "bool" }],
+    stateMutability: "payable",
+  },
+  {
+    type: "function",
+    name: "undelegate",
+    inputs: [
+      { name: "validatorId", type: "uint64" },
+      { name: "amount", type: "uint256" },
+      { name: "withdrawId", type: "uint8" },
+    ],
+    outputs: [{ name: "success", type: "bool" }],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "withdraw",
+    inputs: [
+      { name: "validatorId", type: "uint64" },
+      { name: "withdrawId", type: "uint8" },
+    ],
+    outputs: [{ name: "success", type: "bool" }],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "claimRewards",
+    inputs: [{ name: "validatorId", type: "uint64" }],
+    outputs: [{ name: "success", type: "bool" }],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "autoCompoundEnabled",
+    inputs: [],
+    outputs: [{ name: "", type: "bool" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "validatorExcluded",
+    inputs: [{ name: "validatorId", type: "uint64" }],
+    outputs: [{ name: "excluded", type: "bool" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "restakeIntervalSeconds",
+    inputs: [],
+    outputs: [{ name: "", type: "uint64" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "setAutoCompoundEnabled",
+    inputs: [{ name: "enabled", type: "bool" }],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setValidatorExcluded",
+    inputs: [
+      { name: "validatorId", type: "uint64" },
+      { name: "excluded", type: "bool" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setRestakeInterval",
+    inputs: [{ name: "intervalSeconds", type: "uint64" }],
     outputs: [],
     stateMutability: "nonpayable",
   },

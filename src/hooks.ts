@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { usePublicClient, useReadContract } from "wagmi";
 import type { Address } from "viem";
-import { autoCompoundAbi, monadStakingAbi, STAKING_PRECOMPILE } from "./abis";
+import { autoCompoundAbi, autoCompoundVaultAbi, monadStakingAbi, STAKING_PRECOMPILE } from "./abis";
 import { BACKEND_URL, type NetworkPreset } from "./networks";
 
 /**
@@ -33,7 +33,7 @@ export interface ServerInfo {
   autoCompoundDeployed: boolean;
   faucet: { enabled: boolean; amountMon: number; cooldownSec: number };
   keeper: Address;
-  enrollment: { delegator: Address; validatorId: number }[];
+  enrollment: { delegator: Address; vault?: Address; validatorId: number }[];
 }
 
 export function useServerInfo(enabled: boolean) {
@@ -294,6 +294,26 @@ export function rememberWithdrawId(
   }
 }
 
+/** Validator ids this address has EVER had a withdrawal request with, taken
+ * from the localStorage keys rememberWithdrawId writes. Needed because the
+ * precompile has no enumerator: after a FULL undelegate the delegation list
+ * is empty (so it can't supply validator ids), but the requests still exist. */
+function rememberedValidatorIds(address: Address, chainId: number): bigint[] {
+  const prefix = `withdraw-ids:${chainId}:${address.toLowerCase()}:`;
+  const out: bigint[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.toLowerCase().startsWith(prefix)) continue;
+      const idStr = key.slice(prefix.length);
+      if (/^\d+$/.test(idStr)) out.push(BigInt(idStr));
+    }
+  } catch {
+    /* storage blocked — the delegation list still covers the active case */
+  }
+  return out;
+}
+
 export function useWithdrawalRequests(
   address: Address | undefined,
   delegations: MyDelegation[] | undefined,
@@ -301,13 +321,24 @@ export function useWithdrawalRequests(
   enabled: boolean,
 ) {
   const publicClient = usePublicClient({ chainId });
+  // candidate validators = currently delegated ids ∪ ids from past
+  // undelegates (covers the fully-undelegated case)
+  const remembered =
+    address && chainId !== undefined ? rememberedValidatorIds(address, chainId) : [];
+  const validatorIds = [
+    ...new Set([
+      ...(delegations ?? []).map((d) => d.validatorId),
+      ...remembered,
+    ]),
+  ];
+  const keyIds = validatorIds.map((id) => id.toString()).join(",");
   return useQuery({
-    queryKey: ["withdrawals", address, chainId, delegations?.map((d) => d.validatorId.toString()).join(",")],
+    queryKey: ["withdrawals", address, chainId, keyIds],
     queryFn: async () => {
       const out: WithdrawalRequest[] = [];
-      for (const d of delegations ?? []) {
+      for (const validatorId of validatorIds) {
         const ids = [
-          ...new Set([...PROBED_WITHDRAW_IDS, ...knownWithdrawIds(address!, chainId!, d.validatorId)]),
+          ...new Set([...PROBED_WITHDRAW_IDS, ...knownWithdrawIds(address!, chainId!, validatorId)]),
         ];
         const results = await Promise.all(
           ids.map((wid) =>
@@ -316,7 +347,7 @@ export function useWithdrawalRequests(
                 address: STAKING_PRECOMPILE,
                 abi: monadStakingAbi,
                 functionName: "getWithdrawalRequest",
-                args: [d.validatorId, address!, wid],
+                args: [validatorId, address!, wid],
               }),
             ),
           ),
@@ -325,13 +356,13 @@ export function useWithdrawalRequests(
           if (r === null) return;
           const [amount, , withdrawEpoch] = r as unknown as [bigint, bigint, bigint];
           if (amount > 0n) {
-            out.push({ validatorId: d.validatorId, withdrawId: ids[i], amount, withdrawEpoch });
+            out.push({ validatorId, withdrawId: ids[i], amount, withdrawEpoch });
           }
         });
       }
       return out;
     },
-    enabled: enabled && !!address && !!publicClient && (delegations?.length ?? 0) > 0,
+    enabled: enabled && !!address && !!publicClient && validatorIds.length > 0,
     refetchInterval: chainId === 20143 ? 15_000 : 30_000,
   });
 }
@@ -370,6 +401,77 @@ export function useValidatorExcluded(
       return out;
     },
     enabled: delegated && !!address && !!publicClient && (validatorIds?.length ?? 0) > 0,
+    refetchInterval: 15_000,
+  });
+}
+
+// ── vault state (spec §7 fallback — the primary path for extension wallets) ──
+
+export interface VaultState {
+  /** the owner's canonical vault address (derived by the backend) */
+  vault: Address;
+  deployed: boolean;
+  /** true when the code at the vault matches the canonical artifact */
+  codeMatches: boolean;
+  /** vault MON balance (deposits + claimed rewards + withdrawals paid in) */
+  balance: bigint;
+  autoCompoundEnabled: boolean;
+  restakeIntervalSeconds: bigint;
+}
+
+export function useVaultState(
+  address: Address | undefined,
+  chainId: number | undefined,
+  enabled: boolean,
+) {
+  const publicClient = usePublicClient({ chainId });
+  return useQuery<VaultState>({
+    queryKey: ["vault-state", address, chainId],
+    queryFn: async () => {
+      const res = await fetch(`${BACKEND_URL}/vault/address?owner=${address}`);
+      if (!res.ok) throw new Error(`backend /vault/address: HTTP ${res.status}`);
+      const s = (await res.json()) as {
+        vault: Address;
+        deployed: boolean;
+        codeMatches: boolean;
+      };
+      if (!s.deployed) {
+        return {
+          vault: s.vault,
+          deployed: false,
+          codeMatches: s.codeMatches,
+          balance: 0n,
+          autoCompoundEnabled: false,
+          restakeIntervalSeconds: 0n,
+        };
+      }
+      const [balance, enabled_, interval] = await Promise.all([
+        publicClient!.getBalance({ address: s.vault }),
+        safeRead(() =>
+          publicClient!.readContract({
+            address: s.vault,
+            abi: autoCompoundVaultAbi,
+            functionName: "autoCompoundEnabled",
+          }),
+        ),
+        safeRead(() =>
+          publicClient!.readContract({
+            address: s.vault,
+            abi: autoCompoundVaultAbi,
+            functionName: "restakeIntervalSeconds",
+          }),
+        ),
+      ]);
+      return {
+        vault: s.vault,
+        deployed: true,
+        codeMatches: s.codeMatches,
+        balance,
+        autoCompoundEnabled: (enabled_ as boolean | null) ?? false,
+        restakeIntervalSeconds: (interval as bigint | null) ?? 0n,
+      };
+    },
+    enabled: enabled && !!address && !!publicClient,
     refetchInterval: 15_000,
   });
 }

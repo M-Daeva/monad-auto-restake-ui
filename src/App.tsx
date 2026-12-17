@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "wagmi";
-import { syncEnrollmentPair, useAutoRestake } from "./autoRestake";
-import { useDelegationState, useMyDelegations, useServerInfo, useValidatorExcluded } from "./hooks";
-import {
-  AUTO_COMPOUND_FALLBACK,
-  NETWORKS,
-  type NetworkKey,
-} from "./networks";
-import { AutoRestakeCard } from "./components/AutoRestakeCard";
+// ── DIRECT EIP-7702 WIRING — HIDDEN (2026-12-17), keep for restoration ──────
+// import { syncEnrollmentPair, useAutoRestake } from "./autoRestake";
+import { useDelegationState, useMyDelegations } from "./hooks";
+import { NETWORKS, type NetworkKey } from "./networks";
+// import { AutoRestakeCard } from "./components/AutoRestakeCard"; // hidden (7702)
 import { BalancesCard } from "./components/BalancesCard";
 import { ConnectButton } from "./components/ConnectButton";
 import { DelegationsCard } from "./components/DelegationsCard";
@@ -16,6 +13,7 @@ import { NetworkSwitch } from "./components/NetworkSwitch";
 import { NetworkWarning } from "./components/NetworkWarning";
 import { TxHistory } from "./components/TxHistory";
 import { ValidatorsCard } from "./components/ValidatorsCard";
+import { VaultCard } from "./components/VaultCard";
 import { WithdrawalsCard } from "./components/WithdrawalsCard";
 import type { TxRecord } from "./types";
 
@@ -53,49 +51,36 @@ function App() {
 
   const delegationsQ = useMyDelegations(address, preset.chainId, ready);
   const delegations = delegationsQ.data;
-  const myValidatorIds = (delegations ?? []).map((d) => d.validatorId);
   const delegationState = useDelegationState(address, preset.chainId, ready);
-  const validatorExcluded = useValidatorExcluded(
-    address,
-    myValidatorIds,
-    preset.chainId,
-    delegationState.delegated,
-  );
-  const serverInfo = useServerInfo(ready);
-  const autoCompound = serverInfo.data?.autoCompound ?? AUTO_COMPOUND_FALLBACK;
 
-  const flow = useAutoRestake({
-    chainId: preset.chainId,
-    autoCompound,
-    address,
-    delegated: delegationState.delegated,
-    myValidatorIds,
-    onTx,
-  });
-
-  // keep the keeper's enrollment set in sync with new delegations while the
-  // auto-restake opt-in is on
-  const handleDelegated = useCallback(
-    (validatorId: bigint) => {
-      if (address && delegationState.autoCompoundEnabled) {
-        void syncEnrollmentPair("POST", address, validatorId).catch(() => undefined);
-      }
-    },
-    [address, delegationState.autoCompoundEnabled],
-  );
-
-  const enrolledValidatorIds = myValidatorIds.filter((id) =>
-    (serverInfo.data?.enrollment ?? []).some(
-      (p) =>
-        p.delegator.toLowerCase() === address?.toLowerCase() &&
-        BigInt(p.validatorId) === id,
-    ),
-  );
-
-  const handleToggleValidator = useCallback(
-    (id: bigint, excluded: boolean) => flow.setValidatorExcluded(id, excluded),
-    [flow],
-  );
+  // ── DIRECT EIP-7702 WIRING — HIDDEN (2026-12-17), keep for restoration ─────
+  // Restore together with useAutoRestake (commented in src/autoRestake.ts) and
+  // <AutoRestakeCard/> in the aside below, when wallets can sign 7702 auths.
+  // const serverInfo = useServerInfo(ready);
+  // const autoCompound = serverInfo.data?.autoCompound ?? AUTO_COMPOUND_FALLBACK;
+  // const flow = useAutoRestake({
+  //   chainId: preset.chainId,
+  //   autoCompound,
+  //   address,
+  //   delegated: delegationState.delegated,
+  //   myValidatorIds,
+  //   onTx,
+  // });
+  // // keep the keeper's enrollment set in sync with new delegations while
+  // // the auto-restake opt-in is on
+  // const handleDelegated = useCallback(
+  //   (validatorId: bigint) => {
+  //     if (address && delegationState.autoCompoundEnabled) {
+  //       void syncEnrollmentPair("POST", address, validatorId).catch(() => undefined);
+  //     }
+  //   },
+  //   [address, delegationState.autoCompoundEnabled],
+  // );
+  // const enrolledValidatorIds = myValidatorIds.filter((id) => …);
+  // const handleToggleValidator = useCallback(
+  //   (id: bigint, excluded: boolean) => flow.setValidatorExcluded(id, excluded),
+  //   [flow],
+  // );
 
   return (
     <div className="mx-auto max-w-[1180px] px-5 pt-6 pb-10">
@@ -128,15 +113,10 @@ function App() {
       <main className="grid items-start gap-5 md:grid-cols-[380px_1fr]">
         <aside className="flex flex-col gap-4">
           <FaucetCard preset={preset} ready={ready} onTx={onTx} />
-          <AutoRestakeCard
-            preset={preset}
-            ready={ready}
-            delegated={delegationState.delegated}
-            autoCompoundEnabled={delegationState.autoCompoundEnabled}
-            restakeIntervalSeconds={delegationState.restakeIntervalSeconds}
-            flow={flow}
-            enrolledValidatorIds={enrolledValidatorIds}
-          />
+          <VaultCard preset={preset} ready={ready} onTx={onTx} />
+          {/* <AutoRestakeCard …/> — HIDDEN (2026-12-17): the direct EIP-7702
+              flow. Restore with the HIDDEN wiring above when wallets can sign
+              7702 authorizations. */}
           <BalancesCard preset={preset} ready={ready} delegations={delegations} />
         </aside>
 
@@ -150,10 +130,8 @@ function App() {
                 rewards on your behalf — your wallet keeps full custody.
               </p>
               <p className="text-xs text-dim">
-                Works with Rabby (recommended for EIP-7702), MetaMask and other
-                injected wallets. Auto-restake delegation needs a wallet with
-                EIP-7702 support — the app feature-detects and explains when
-                yours doesn't.
+                Works with Rabby, MetaMask and other injected wallets — vault
+                mode needs no special wallet support at all.
               </p>
             </div>
           )}
@@ -164,8 +142,8 @@ function App() {
                 ready={ready}
                 delegated={delegationState.delegated}
                 autoCompoundEnabled={delegationState.autoCompoundEnabled}
-                validatorExcluded={validatorExcluded.data}
-                onToggleValidator={handleToggleValidator}
+                validatorExcluded={undefined /* HIDDEN with the 7702 flow */}
+                onToggleValidator={() => Promise.resolve() /* HIDDEN with the 7702 flow */}
                 onTx={onTx}
               />
               <WithdrawalsCard
@@ -179,7 +157,7 @@ function App() {
                 ready={ready}
                 delegated={delegationState.delegated}
                 onTx={onTx}
-                onDelegated={handleDelegated}
+                onDelegated={() => undefined /* was handleDelegated — HIDDEN with the 7702 flow */}
               />
             </>
           )}
@@ -189,7 +167,7 @@ function App() {
 
       <footer className="mt-8 border-t border-border-soft pt-4">
         <p className="text-xs text-dim">
-          Non-custodial auto-compounding via EIP-7702 on{" "}
+          Non-custodial auto-compounding via per-user vaults on{" "}
           <a href="https://monad.xyz" target="_blank" rel="noreferrer">
             Monad
           </a>
