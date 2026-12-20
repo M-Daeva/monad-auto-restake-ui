@@ -5,6 +5,7 @@ import {
   rememberWithdrawId,
   useEpochClock,
   useMyDelegations,
+  useValidatorNames,
   useWithdrawalRequests,
   type MyDelegation,
 } from "../hooks";
@@ -32,6 +33,7 @@ export function DelegationsCard({
   const queryClient = useQueryClient();
   const publicClient = usePublicClient({ chainId: preset.chainId });
   const delegations = useMyDelegations(address, preset.chainId, ready);
+  const names = useValidatorNames(preset.chainId, ready);
   const clock = useEpochClock(preset.chainId, preset);
   const withdrawals = useWithdrawalRequests(address, delegations.data, preset.chainId, ready);
   const { mutateAsync: writeAsync, isPending, error, reset } = useWriteContract();
@@ -138,10 +140,15 @@ export function DelegationsCard({
               return (
                 <tr key={d.validatorId.toString()}>
                   <td>
-                    <span className="font-mono">#{d.validatorId.toString()}</span>{" "}
-                    <span className="font-mono text-xs text-dim">
-                      {d.validator ? shortAddress(d.validator.authAddress, 5) : ""}
-                    </span>
+                    {names.data?.get(d.validatorId) && (
+                      <div className="font-medium break-words">{names.data.get(d.validatorId)}</div>
+                    )}
+                    <div>
+                      <span className="font-mono">#{d.validatorId.toString()}</span>{" "}
+                      <span className="font-mono text-xs text-dim">
+                        {d.validator ? shortAddress(d.validator.authAddress, 5) : ""}
+                      </span>
+                    </div>
                     <div className="text-xs text-dim">
                       {activationInfo(d) ??
                         (d.stake === 0n

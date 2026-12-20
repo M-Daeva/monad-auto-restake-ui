@@ -115,7 +115,7 @@ function App() {
         </section>
       </main>
 
-      <footer className="mt-8 border-t border-border-soft pt-4">
+      <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border-soft pt-4">
         <p className="text-xs text-dim">
           Non-custodial auto-compounding via per-user vaults on{" "}
           <a href="https://monad.xyz" target="_blank" rel="noreferrer">
@@ -132,6 +132,11 @@ function App() {
           {" "}· testnet faucet{" "}
           <a href="https://faucet.monad.xyz" target="_blank" rel="noreferrer">
             faucet.monad.xyz
+          </a>
+        </p>
+        <p className="text-xs">
+          <a href="https://github.com/M-Daeva/monad-auto-restake" target="_blank" rel="noreferrer">
+            GitHub
           </a>
         </p>
       </footer>

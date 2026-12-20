@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useBalance, usePublicClient, useWriteContract } from "wagmi";
 import { parseEther } from "viem";
-import { useActiveValidators, useMyDelegations } from "../hooks";
+import { useActiveValidators, useMyDelegations, useValidatorNames } from "../hooks";
 import { monadStakingAbi, STAKING_PRECOMPILE } from "../abis";
 import { formatAmount, formatCommission, parseAmount, shortAddress } from "../format";
 import type { NetworkPreset } from "../networks";
@@ -33,14 +33,27 @@ export function ValidatorsCard({
   const publicClient = usePublicClient({ chainId: preset.chainId });
   const balance = useBalance({ address, chainId: preset.chainId, query: { enabled: ready } });
   const validators = useActiveValidators(preset.chainId, ready);
+  const names = useValidatorNames(preset.chainId, ready);
   const myDelegations = useMyDelegations(address, preset.chainId, ready);
   const { mutateAsync: writeAsync, isPending, error, reset } = useWriteContract();
 
   const [openId, setOpenId] = useState<bigint | null>(null);
   const [amount, setAmount] = useState("");
   const [amountError, setAmountError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const myIds = new Set((myDelegations.data ?? []).map((d) => d.validatorId.toString()));
+
+  /** Search across name (when resolved), #id and auth address. Names arrive
+   * asynchronously — filtering on whatever is available re-runs as they fill. */
+  const search = query.trim().toLowerCase();
+  const rows = search
+    ? (validators.data ?? []).filter((v) =>
+        `${names.data?.get(v.id) ?? ""} #${v.id.toString()} ${v.authAddress}`
+          .toLowerCase()
+          .includes(search),
+      )
+    : (validators.data ?? []);
 
   /** The most the user can send: full balance minus a gas buffer. */
   const maxDelegable = balance.data ? balance.data.value - GAS_BUFFER : null;
@@ -90,45 +103,92 @@ export function ValidatorsCard({
         <p className="text-xs text-dim">The active set is empty on this chain.</p>
       )}
       {validators.data && validators.data.length > 0 && (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Validator</th>
-              <th className="text-right">Total stake</th>
-              <th className="text-right">Commission</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {validators.data.map((v) => (
-              <tr key={v.id.toString()}>
-                <td>
-                  <span className="font-mono">#{v.id.toString()}</span>{" "}
-                  <span className="font-mono text-xs text-dim">
-                    {shortAddress(v.authAddress, 5)}
-                  </span>
-                  {myIds.has(v.id.toString()) && <span className="badge">delegating</span>}
-                </td>
-                <td className="text-right font-mono">{formatAmount(v.stake)} MON</td>
-                <td className="text-right font-mono">{formatCommission(v.commission)}</td>
-                <td className="flex flex-wrap justify-end gap-1.5">
-                  <button
-                    type="button"
-                    className="btn btn-secondary px-2.5 py-1 text-xs"
-                    disabled={!ready || isPending}
-                    onClick={() => {
-                      setOpenId(openId === v.id ? null : v.id);
-                      setAmount("");
-                      setAmountError(null);
-                    }}
-                  >
-                    {openId === v.id ? "Close" : "Delegate"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          <div className="mb-3 flex gap-2">
+            <input
+              type="text"
+              className="field-input flex-1"
+              placeholder="Search by name, #id or address…"
+              aria-label="Search validators"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="btn btn-ghost px-2.5 text-xs"
+                onClick={() => setQuery("")}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {rows.length === 0 ? (
+            <p className="text-xs text-dim">No validators match “{query.trim()}”.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="w-[42%]">Validator</th>
+                    <th className="w-[20%] text-right">Total stake</th>
+                    <th className="w-[15%] text-right">Commission</th>
+                    <th className="w-[23%]"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((v) => (
+                    <tr key={v.id.toString()}>
+                      <td>
+                        {names.data?.get(v.id) ? (
+                          <>
+                            <div className="flex flex-wrap items-center gap-x-1.5">
+                              <span className="min-w-0 font-medium break-words">
+                                {names.data.get(v.id)}
+                              </span>
+                              {myIds.has(v.id.toString()) && (
+                                <span className="badge ml-0">delegating</span>
+                              )}
+                            </div>
+                            <div className="font-mono text-xs text-dim">
+                              #{v.id.toString()} · {shortAddress(v.authAddress, 5)}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-mono">#{v.id.toString()}</span>{" "}
+                            <span className="font-mono text-xs text-dim">
+                              {shortAddress(v.authAddress, 5)}
+                            </span>
+                            {myIds.has(v.id.toString()) && (
+                              <span className="badge">delegating</span>
+                            )}
+                          </>
+                        )}
+                      </td>
+                      <td className="text-right font-mono">{formatAmount(v.stake)} MON</td>
+                      <td className="text-right font-mono">{formatCommission(v.commission)}</td>
+                      <td className="flex flex-wrap justify-end gap-1.5">
+                        <button
+                          type="button"
+                          className="btn btn-secondary px-2.5 py-1 text-xs"
+                          disabled={!ready || isPending}
+                          onClick={() => {
+                            setOpenId(openId === v.id ? null : v.id);
+                            setAmount("");
+                            setAmountError(null);
+                          }}
+                        >
+                          {openId === v.id ? "Close" : "Delegate"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
       {openId !== null && (
         <div className="mt-3.5 rounded-lg border border-border-soft bg-bg-soft p-3.5">

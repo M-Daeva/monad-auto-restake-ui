@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import {
   useEpochClock,
+  useValidatorNames,
   useWithdrawalRequests,
   type MyDelegation,
 } from "../hooks";
@@ -34,6 +35,7 @@ export function WithdrawalsCard({
   const publicClient = usePublicClient({ chainId: preset.chainId });
   const rows = delegations ?? [];
   const clock = useEpochClock(preset.chainId, preset);
+  const names = useValidatorNames(preset.chainId, ready);
   const withdrawals = useWithdrawalRequests(address, rows, preset.chainId, ready);
   const { mutateAsync: writeAsync, isPending, error, reset } = useWriteContract();
 
@@ -89,6 +91,9 @@ export function WithdrawalsCard({
               return (
                 <tr key={`${w.validatorId}-${w.withdrawId}`}>
                   <td>
+                    {names.data?.get(w.validatorId) && (
+                      <div className="font-medium break-words">{names.data.get(w.validatorId)}</div>
+                    )}
                     <span className="font-mono">#{w.validatorId.toString()}</span>{" "}
                     <span className="text-xs text-dim">withdrawal #{w.withdrawId}</span>
                   </td>

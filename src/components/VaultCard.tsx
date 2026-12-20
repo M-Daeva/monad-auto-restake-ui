@@ -6,6 +6,7 @@ import {
   useEpochClock,
   useMyDelegations,
   useServerInfo,
+  useValidatorNames,
   useVaultState,
   useWithdrawalRequests,
 } from "../hooks";
@@ -60,6 +61,7 @@ export function VaultCard({
     onTx,
   });
   const validators = useActiveValidators(preset.chainId, ready && deployed);
+  const names = useValidatorNames(preset.chainId, ready && deployed);
   const clock = useEpochClock(preset.chainId, preset);
   const withdrawals = useWithdrawalRequests(vault, rows, preset.chainId, ready && deployed);
   const serverInfo = useServerInfo(ready);
@@ -251,7 +253,9 @@ export function VaultCard({
                     <option value="">— pick a validator —</option>
                     {(validators.data ?? []).map((v) => (
                       <option key={v.id.toString()} value={v.id.toString()}>
-                        #{v.id.toString()} · {shortAddress(v.authAddress, 6)} · {formatAmount(v.stake)} MON
+                        {names.data?.get(v.id) ? `${names.data.get(v.id)} · ` : ""}
+                        #{v.id.toString()} · {shortAddress(v.authAddress, 6)} ·{" "}
+                        {formatAmount(v.stake)} MON
                       </option>
                     ))}
                   </select>
@@ -396,6 +400,11 @@ export function VaultCard({
                         return (
                           <tr key={d.validatorId.toString()}>
                             <td>
+                              {names.data?.get(d.validatorId) && (
+                                <div className="font-medium break-words">
+                                  {names.data.get(d.validatorId)}
+                                </div>
+                              )}
                               <span className="font-mono">#{d.validatorId.toString()}</span>
                             </td>
                             <td className="text-right font-mono">
@@ -451,6 +460,11 @@ export function VaultCard({
                         return (
                           <tr key={`${w.validatorId}-${w.withdrawId}`}>
                             <td>
+                              {names.data?.get(w.validatorId) && (
+                                <div className="font-medium break-words">
+                                  {names.data.get(w.validatorId)}
+                                </div>
+                              )}
                               <span className="font-mono">#{w.validatorId.toString()}</span>{" "}
                               <span className="text-xs text-dim">#{w.withdrawId}</span>
                             </td>

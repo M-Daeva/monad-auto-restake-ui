@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { usePublicClient, useReadContract } from "wagmi";
-import type { Address } from "viem";
+import type { Address, Hex } from "viem";
 import { autoCompoundVaultAbi, monadStakingAbi, STAKING_PRECOMPILE } from "./abis";
 import { BACKEND_URL, type NetworkPreset } from "./networks";
 
@@ -99,6 +99,35 @@ export interface ValidatorInfo {
   stake: bigint;
   commission: bigint;
   flags: bigint;
+  /** compressed secp256k1 pubkey (33 bytes) — keys the validator-info directory */
+  secpPubkey: Hex;
+}
+
+/** getValidator's 12-field tuple → ValidatorInfo. */
+type GetValidatorRaw = readonly [
+  Address,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  Hex,
+  Hex,
+];
+
+function toValidatorInfo(id: bigint, raw: GetValidatorRaw): ValidatorInfo {
+  return {
+    id,
+    authAddress: raw[0],
+    flags: raw[1],
+    stake: raw[2],
+    commission: raw[4],
+    secpPubkey: raw[10],
+  };
 }
 
 /** getExecutionValidatorSet (paginated, 100/page) + getValidator per id.
@@ -138,19 +167,98 @@ export function useActiveValidators(chainId: number | undefined, enabled: boolea
       const out: ValidatorInfo[] = [];
       details.forEach((r, i) => {
         if (r === null) return;
-        const [authAddress, flags, stake, , commission] = r as unknown as [
-          Address,
-          bigint,
-          bigint,
-          bigint,
-          bigint,
-        ];
-        out.push({ id: ids[i], authAddress, stake, commission, flags });
+        out.push(toValidatorInfo(ids[i], r as unknown as GetValidatorRaw));
       });
       return out.sort((a, b) => (a.stake > b.stake ? -1 : 1));
     },
     enabled: enabled && !!chainId && !!publicClient,
     refetchInterval: chainId === 20143 ? 15_000 : 60_000,
+  });
+}
+
+// ── validator display names (community validator-info directory) ─────────────
+// The staking precompile knows nothing human-readable, and MRC-13 on-chain
+// registries are still nascent (one validator registered on testnet). What
+// explorers read today is the curated directory at
+// https://github.com/monad-developers/validator-info — one JSON per validator,
+// named after the validator's compressed secp256k1 pubkey (the same bytes the
+// precompile returns as secpPubkey). One small request per validator in the
+// active set, fetched from raw.githubusercontent.com (always current, CORS
+// open), chunked to stay polite.
+
+const VALIDATOR_INFO_URL =
+  "https://raw.githubusercontent.com/monad-developers/validator-info/main";
+
+/** Directory per chain; solonet validators aren't listed there. */
+function validatorInfoDir(chainId: number | undefined): "testnet" | "mainnet" | null {
+  if (chainId === 10143) return "testnet";
+  if (chainId === 143) return "mainnet";
+  return null;
+}
+
+/** Strip 0x + verify the 33-byte compressed key shape (0x + 66 hex) before
+ * use in a URL — the validator-info filenames are exactly those 66 hex chars. */
+function infoFileKey(secpPubkey: Hex): string | null {
+  const key = secpPubkey.toLowerCase();
+  if (!key.startsWith("0x") || key.length !== 68) return null;
+  return key.slice(2);
+}
+
+/**
+ * Human-readable validator names (validator id → name) from the off-chain
+ * validator-info directory. Testnet/mainnet only; keyed by the active set's
+ * secp keys so a newly joined validator triggers a refetch immediately.
+ */
+export function useValidatorNames(chainId: number | undefined, enabled: boolean) {
+  const active = useActiveValidators(chainId, enabled);
+  const dir = validatorInfoDir(chainId);
+  const secpKeys = (active.data ?? [])
+    .map((v) => infoFileKey(v.secpPubkey))
+    .filter((k): k is string => k !== null)
+    .sort()
+    .join(",");
+  return useQuery({
+    queryKey: ["validator-names", chainId, secpKeys],
+    queryFn: async () => {
+      const out = new Map<bigint, string>();
+      if (dir === null) return out;
+      // id → file key; the file's declared id must match the on-chain id
+      // holding that secp key, so a re-used key can't mislabel anyone.
+      const byKey = new Map(
+        (active.data ?? [])
+          .map((v) => [infoFileKey(v.secpPubkey), v.id] as const)
+          .filter((p): p is readonly [string, bigint] => p[0] !== null),
+      );
+      const pairs = [...byKey.entries()];
+      const CONCURRENCY = 10;
+      for (let i = 0; i < pairs.length; i += CONCURRENCY) {
+        await Promise.all(
+          pairs.slice(i, i + CONCURRENCY).map(async ([key, id]) => {
+            try {
+              const res = await fetch(`${VALIDATOR_INFO_URL}/${dir}/${key}.json`);
+              if (!res.ok) return;
+              const data = (await res.json()) as {
+                id?: number | string;
+                name?: string;
+                decommissioned?: boolean;
+              };
+              const name = typeof data.name === "string" ? data.name.trim() : "";
+              if (!name || data.decommissioned) return;
+              if (data.id !== undefined && data.id !== null && String(data.id) !== id.toString())
+                return;
+              out.set(id, name);
+            } catch {
+              /* malformed JSON / network hiccup — no name for this one */
+            }
+          }),
+        );
+      }
+      return out;
+    },
+    enabled: enabled && dir !== null && !!active.data?.length,
+    staleTime: 6 * 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: false,
   });
 }
 
@@ -228,14 +336,7 @@ export function useMyDelegations(
             : [0n, 0n, 0n, 0n, 0n, 0n, 0n];
         let validator: ValidatorInfo | null = null;
         if (v !== null) {
-          const [authAddress, flags, vStake, , commission] = v as unknown as [
-            Address,
-            bigint,
-            bigint,
-            bigint,
-            bigint,
-          ];
-          validator = { id, authAddress, stake: vStake, commission, flags };
+          validator = toValidatorInfo(id, v as unknown as GetValidatorRaw);
         }
         out.push({
           validatorId: id,

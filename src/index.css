@@ -125,6 +125,24 @@
     @apply border-b-0;
   }
 
+  /* Long tables (the active set) scroll inside the card with a sticky header.
+     border-collapse: separate is required for the sticky th to keep its
+     border while scrolled (collapsed borders don't stick in Blink/Gecko). */
+  .table-scroll {
+    @apply max-h-[480px] overflow-y-auto overscroll-contain;
+  }
+  .table-scroll .data-table {
+    /* fixed layout: the table never exceeds the container, so content wraps
+       instead of forcing a horizontal scrollbar (which would push the action
+       column out of view). Column widths come from the th classes. */
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .table-scroll thead th {
+    @apply sticky top-0 z-10 bg-panel;
+  }
+
   .toggle {
     @apply cursor-pointer rounded-full border px-2.5 py-0.5 text-xs;
   }

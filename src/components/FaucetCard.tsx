@@ -10,7 +10,7 @@ import { ErrorMessage } from "./ErrorMessage";
 /**
  * MON faucet:
  * - localnet: drips from the UI backend (the server's signer sends MON);
- * - testnet: link to the official Monad faucet (captcha, ~1 claim / 12 h);
+ * - testnet: link to the official Monad faucet (captcha, up to 50 MON / 24 h);
  * - mainnet: nothing to see here.
  */
 export function FaucetCard({
@@ -37,8 +37,8 @@ export function FaucetCard({
       <div className="card">
         <h2 className="mb-3 text-xs tracking-[0.12em] text-dim uppercase">MON faucet</h2>
         <p className="mb-3 text-xs text-dim">
-          You need MON on the Monad testnet to pay for staking transactions. The
-          official faucet drips testnet MON (~1 claim per 12 h).
+          You need MON on the Monad testnet to pay for staking transactions.
+          Claim up to 50 testnet MON every 24 hours.
         </p>
         <a
           className="btn btn-secondary btn-block"

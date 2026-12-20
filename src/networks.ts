@@ -81,5 +81,5 @@ export const NETWORK_LIST = Object.values(NETWORKS);
 export const BACKEND_URL: string =
   import.meta.env.VITE_BACKEND_URL ?? "http://localhost:8787";
 
-/** Official Monad testnet faucet (captcha, ~1 claim / 12 h). */
+/** Official Monad testnet faucet (captcha, up to 50 MON every 24 h). */
 export const OFFICIAL_FAUCET_URL = "https://faucet.monad.xyz";
