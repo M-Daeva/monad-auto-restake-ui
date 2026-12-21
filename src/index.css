@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+/* Design tokens — the app's dark theme (same palette as the pre-Tailwind CSS).
+   Usage: bg-bg, bg-panel, border-border, text-ink, text-dim, text-accent, … */
+@theme {
+  --color-bg: #0a0f0e;
+  --color-bg-soft: #0e1513;
+  --color-panel: #121a17;
+  --color-panel-2: #16201c;
+  --color-border: #223029;
+  --color-border-soft: #1a2521;
+  --color-ink: #e6f0eb;
+  --color-dim: #8aa399;
+  --color-accent: #a78bfa;
+  --color-accent-strong: #836ef9;
+  --color-danger: #f87171;
+  --color-warn: #fbbf24;
+
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo,
+    Consolas, monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(
+        1100px 500px at 15% -10%,
+        rgba(167, 139, 250, 0.07),
+        transparent 60%
+      ),
+      radial-gradient(
+        900px 500px at 100% 0%,
+        rgba(131, 110, 249, 0.05),
+        transparent 55%
+      ),
+      var(--color-bg);
+    color: var(--color-ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Repeated patterns as component classes (the rest of the styling is inline
+   Tailwind utilities in the components). */
+@layer components {
+  .card {
+    @apply rounded-2xl border border-border bg-panel p-5;
+  }
+
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent px-3.5 py-2 text-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply border-accent-strong bg-accent-strong font-semibold text-bg hover:border-accent hover:bg-accent;
+  }
+  .btn-secondary {
+    @apply border-accent/35 bg-accent/10 text-accent hover:bg-accent/20;
+  }
+  .btn-ghost {
+    @apply border-border bg-transparent text-ink hover:border-dim;
+  }
+  .btn-warn {
+    @apply border-danger/35 bg-danger/10 text-danger hover:bg-danger/20;
+  }
+  .btn-block {
+    @apply w-full;
+  }
+
+  .badge {
+    @apply ml-1.5 inline-block rounded-full border border-accent/35 bg-accent/10 px-2 py-0.5 text-xs text-accent;
+  }
+  .badge-off {
+    @apply border-border bg-panel-2 text-dim;
+  }
+  .badge-warn {
+    @apply border-warn/35 bg-warn/10 text-warn;
+  }
+
+  .field-input {
+    @apply w-full rounded-lg border border-border bg-bg-soft px-3 py-2 text-ink outline-none focus:border-accent/35;
+  }
+  .field-hint {
+    @apply mt-1.5 block text-xs text-dim;
+  }
+
+  .error-message {
+    @apply mt-2.5 rounded-lg border border-danger/35 bg-danger/10 px-3 py-2.5 text-sm text-danger;
+  }
+  .success-message {
+    @apply mt-2.5 rounded-lg border border-accent/35 bg-accent/10 px-3 py-2.5 text-sm text-accent;
+  }
+  .warning-note {
+    @apply mb-3 rounded-lg border border-warn/35 bg-warn/10 px-3 py-2.5 text-sm text-warn;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-sm;
+  }
+  .data-table th {
+    @apply border-b border-border px-2 py-1.5 text-left text-xs font-normal tracking-wider text-dim uppercase;
+  }
+  .data-table td {
+    @apply border-b border-border-soft px-2 py-2 align-middle;
+  }
+  .data-table tr:last-child td {
+    @apply border-b-0;
+  }
+
+  /* Long tables (the active set) scroll inside the card with a sticky header.
+     border-collapse: separate is required for the sticky th to keep its
+     border while scrolled (collapsed borders don't stick in Blink/Gecko). */
+  .table-scroll {
+    @apply max-h-[480px] overflow-y-auto overscroll-contain;
+  }
+  .table-scroll .data-table {
+    /* fixed layout: the table never exceeds the container, so content wraps
+       instead of forcing a horizontal scrollbar (which would push the action
+       column out of view). Column widths come from the th classes. */
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .table-scroll thead th {
+    @apply sticky top-0 z-10 bg-panel;
+  }
+
+  .toggle {
+    @apply cursor-pointer rounded-full border px-2.5 py-0.5 text-xs;
+  }
+  .toggle.on {
+    @apply border-accent/35 bg-accent/10 text-accent;
+  }
+  .toggle.off {
+    @apply border-border bg-panel-2 text-dim;
+  }
+}
