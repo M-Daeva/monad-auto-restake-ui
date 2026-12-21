@@ -5,17 +5,11 @@ delegate / undelegate / withdraw / claim / compound against the native staking
 precompile, plus non-custodial auto-restake via per-user vault contracts
 (every step is a plain wallet transaction — any wallet works).
 
-Stack: Vite 8 + React 19 + wagmi 3 + viem 2.58 + TanStack Query v5 +
-Tailwind CSS v4 (`@tailwindcss/vite`). Layout/styling originally styled after
-`~/dev/zama-react-sdk-demo`; rewritten with Tailwind (theme tokens in
-`src/index.css` via `@theme`, repeated patterns as `@layer components`
-classes: `.btn*`, `.badge*`, `.card`, `.data-table`, `.field-input`, …).
-
 ## Run
 
 ```bash
-npm install   # already done
-npm run dev   # http://localhost:5173
+bun install
+bun run dev   # http://localhost:5173
 ```
 
 The app talks to:
@@ -28,7 +22,8 @@ The app talks to:
   - mainnet `https://rpc.monad.xyz` (override `VITE_MONAD_RPC`)
 - **the UI backend** (faucet, vault deploy/derive, keeper enrollment) at
   `http://localhost:8787` (override `VITE_BACKEND_URL`). See
-  `scripts/backend/server.ts` in the contracts repo.
+  `scripts/backend/server-elysia.ts` in the contracts repo
+  (`bun run server-elysia`).
 
 ## Features
 
@@ -62,24 +57,20 @@ permissionless keeper calls the vault's `compoundFor()`. Only the owner can
 unstake or withdraw; the keeper can merely compound. No private keys, no
 special wallet support — any injected wallet works.
 
-## Deploy on a VPS (live localnet demo)
+## Deploy on a VPS (testnet demo)
 
 ```bash
-# on the VPS: solonet running (contracts repo: scripts/localnet.sh start)
-# backend (contracts repo):
-SERVER_STATIC_DIR=$PWD/../monad-auto-restake-ui/dist bun run server
-# UI build + env (before the above):
-VITE_MONAD_LOCALNET_RPC=http://<vps-ip>:48082/rpc/ \
-VITE_BACKEND_URL=http://<vps-ip>:8787 \
-  npm run build
-# keeper (contracts repo, second terminal):
-bun run keeper
+VPS_SSH=root@<ip> bash scripts/deploy-ui.sh
 ```
 
-Open `http://<vps-ip>:8787` — the backend serves the built UI. Wallets need
-the localnet network added: connect the wallet, pick "Localnet", and the app's
-"Switch to Monad Solonet" button adds chain id 20143 via
-`wallet_addEthereumChain`.
+One command, run from the **contracts repo** (where `scripts/deploy-ui.sh`
+lives; `VPS_SSH` defaults to the `demo` ssh alias): it builds the UI here (env
+passed inline — no `.env` needed), stages
+`dist/` into the main repo's `ui-dist/`, and rsyncs it to the VPS. The build
+is origin-agnostic (`VITE_BACKEND_URL=""` + `/rpc`), so the same bundle works
+behind any domain. The full procedure (bun, pm2, Caddy, Rabby setup — add the
+testnet network with RPC `https://<hostname>/rpc`, chain id 10143) is in
+`docs/deployment.md` in the contracts repo.
 
 ## Environment
 
