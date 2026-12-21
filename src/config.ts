@@ -26,11 +26,18 @@ export const wagmiConfig = createConfig({
     [monadSolonet.id]: http(monadSolonet.rpcUrls.default.http[0], {
       batch: { batchSize: 100 },
     }),
-    // public-node failover for testnet / mainnet
-    [monadTestnetRpc.id]: fallback([
-      http(monadTestnetRpc.rpcUrls.default.http[0], { batch: { batchSize: 100 } }),
-      http("https://testnet-rpc2.monad.xyz", { batch: { batchSize: 100 } }),
-    ]),
+    // Deployed builds set VITE_MONAD_TESTNET_RPC=/rpc (deploy-ui.sh): all
+    // testnet reads then go through the backend's same-origin /rpc proxy —
+    // no public RPC dialed from the page (no CORS/CSP noise), and the proxy
+    // itself fails over upstream. Local dev (no env) reads the public
+    // endpoints directly with failover. testnet-rpc2.monad.xyz was removed:
+    // it answers 401 for everyone (2026-12-20).
+    [monadTestnetRpc.id]: import.meta.env.VITE_MONAD_TESTNET_RPC
+      ? http(monadTestnetRpc.rpcUrls.default.http[0], { batch: { batchSize: 100 } })
+      : fallback([
+          http(monadTestnetRpc.rpcUrls.default.http[0], { batch: { batchSize: 100 } }),
+          http("https://monad-testnet.drpc.org", { batch: { batchSize: 100 } }),
+        ]),
     [monadMainnetRpc.id]: fallback([
       http(monadMainnetRpc.rpcUrls.default.http[0], { batch: { batchSize: 100 } }),
       http("https://monad-rpc.publicnode.com", { batch: { batchSize: 100 } }),
