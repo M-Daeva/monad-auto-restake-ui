@@ -25,9 +25,10 @@ const GAS_BUFFER = parseEther("0.05");
  * every user step is a plain transaction — Rabby and MetaMask work as-is.
  *
  * Flow: deploy (backend pays gas) → delegate MON through the vault (one
- * wallet tx) → enable auto-restake → keeper compounds the vault's rewards.
- * Unstake: undelegate → wait the withdrawal delay → withdraw (pays the
- * vault) → pull the vault balance back to the wallet.
+ * wallet tx) → enable auto-restake (one tx — the keeper enrollment is
+ * derived from the vault's on-chain state, D20) → keeper compounds the
+ * vault's rewards. Unstake: undelegate → wait the withdrawal delay →
+ * withdraw (pays the vault) → pull the vault balance back to the wallet.
  */
 export function VaultCard({
   preset,
@@ -57,7 +58,6 @@ export function VaultCard({
     chainId: preset.chainId,
     address,
     vault: deployed ? vault : undefined,
-    myVaultValidatorIds,
     onTx,
   });
   const validators = useActiveValidators(preset.chainId, ready && deployed);
